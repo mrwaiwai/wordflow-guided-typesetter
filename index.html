@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>詞流引導排版器 WordFlow Guided Typesetter</title>
+  <style>
+    :root {
+      --bg: #f5efe5;
+      --paper: #fffdf9;
+      --ink: #24211c;
+      --muted: #6f675c;
+      --line: rgba(56, 86, 150, 0.08);
+      --accent: #365f9b;
+      --accent-2: #c77235;
+      --card: rgba(255, 255, 255, 0.86);
+      --shadow: 0 18px 40px rgba(96, 75, 39, 0.12);
+      --radius: 24px;
+      --a4-width: 794px;
+      --a4-height: 1123px;
+      --page-padding: 76px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Iowan Old Style", "Songti TC", "Noto Serif TC", Georgia, serif;
+      background:
+        radial-gradient(circle at top left, rgba(223, 194, 147, 0.46), transparent 30%),
+        radial-gradient(circle at top right, rgba(217, 192, 153, 0.35), transparent 28%),
+        linear-gradient(180deg, #fcfaf6 0%, var(--bg) 100%);
+    }
+
+    .shell {
+      width: min(1500px, calc(100vw - 40px));
+      margin: 24px auto 56px;
+    }
+
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(34px, 4vw, 62px);
+      line-height: 0.98;
+      letter-spacing: 0.02em;
+    }
+
+    .hero .sub {
+      margin-bottom: 10px;
+      color: rgba(36, 33, 28, 0.58);
+      letter-spacing: 0.34em;
+      text-transform: uppercase;
+      font-size: 15px;
+    }
+
+    details.guide {
+      margin-bottom: 18px;
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.8);
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(118, 95, 61, 0.12);
+      overflow: hidden;
+    }
+
+    details.guide summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 18px 22px;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--accent);
+      background: linear-gradient(180deg, rgba(255,255,255,0.94), rgba(252,249,244,0.85));
+    }
+
+    details.guide summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .guide-body {
+      display: grid;
+      gap: 16px;
+      padding: 0 22px 22px;
+    }
+
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .guide-block {
+      padding: 16px 18px;
+      border-radius: 18px;
+      background: rgba(251, 249, 245, 0.95);
+      border: 1px solid rgba(118, 95, 61, 0.14);
+    }
+
+    .guide-block h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+
+    .guide-block p,
+    .guide-block li {
+      margin: 0;
+      line-height: 1.75;
+      color: #3d372f;
+      font-size: 15px;
+    }
+
+    .guide-block ul {
+      margin: 0;
+      padding-left: 1.2em;
+      display: grid;
+      gap: 8px;
+    }
+
+    .fix-strong {
+      font-weight: 700;
+      color: #1f1b16;
+    }
+
+    .fix-soft {
+      font-weight: 600;
+      color: #51473b;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(340px, 1fr) 420px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--card);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(118, 95, 61, 0.12);
+      backdrop-filter: blur(10px);
+    }
+
+    .panel-head {
+      padding: 22px 24px 10px;
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 18px;
+    }
+
+    .panel-body {
+      padding: 0 24px 24px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 360px;
+      resize: vertical;
+      padding: 18px 20px;
+      border-radius: 22px;
+      border: 1px solid rgba(118, 95, 61, 0.18);
+      background: rgba(255,255,255,0.97);
+      color: var(--ink);
+      font: 400 17px/1.75 "PingFang TC", "Noto Sans TC", sans-serif;
+      outline: none;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8);
+    }
+
+    textarea:focus {
+      border-color: rgba(54, 95, 155, 0.45);
+      box-shadow: 0 0 0 4px rgba(54, 95, 155, 0.12);
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .chip {
+      padding: 7px 11px;
+      border-radius: 999px;
+      border: 1px dashed rgba(118, 95, 61, 0.28);
+      color: var(--muted);
+      font-size: 13px;
+      background: rgba(255,255,255,0.75);
+    }
+
+    .control-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: 15px;
+      color: #4a433a;
+      font-weight: 700;
+    }
+
+    select,
+    input[type="range"] {
+      width: 100%;
+    }
+
+    select,
+    .button {
+      border-radius: 14px;
+      border: 1px solid rgba(118, 95, 61, 0.18);
+      background: rgba(255,255,255,0.95);
+      color: var(--ink);
+      padding: 11px 13px;
+      font-size: 15px;
+    }
+
+    .range-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .range-value {
+      color: var(--muted);
+      font-size: 15px;
+      min-width: 52px;
+      text-align: right;
+    }
+
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      color: #423c34;
+    }
+
+    .font-compare {
+      padding: 14px;
+      border-radius: 18px;
+      border: 1px dashed rgba(118, 95, 61, 0.22);
+      background: rgba(255, 255, 255, 0.72);
+      line-height: 1.6;
+    }
+
+    .font-compare .small {
+      display: block;
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .actions {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .button {
+      cursor: pointer;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .button.primary {
+      background: linear-gradient(180deg, #365f9b, #2b518b);
+      color: white;
+      border-color: rgba(30, 58, 97, 0.45);
+    }
+
+    .button.secondary {
+      background: linear-gradient(180deg, #cd7837, #bc6327);
+      color: white;
+      border-color: rgba(117, 60, 21, 0.45);
+    }
+
+    .hint {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .preview-wrap {
+      margin-top: 18px;
+      background: rgba(255,255,255,0.62);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(118, 95, 61, 0.12);
+      padding: 22px;
+    }
+
+    .preview-title {
+      color: var(--accent);
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .pages {
+      display: grid;
+      gap: 28px;
+      justify-content: center;
+    }
+
+    .page {
+      width: min(var(--a4-width), calc(100vw - 90px));
+      min-height: calc(var(--a4-height) * min(1, (100vw - 90px) / 794));
+      position: relative;
+      background: var(--paper);
+      border-radius: 8px;
+      box-shadow: 0 20px 60px rgba(61, 47, 20, 0.14);
+      border: 1px solid rgba(130, 108, 70, 0.14);
+      overflow: hidden;
+    }
+
+    .page-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: inherit;
+      padding: var(--page-padding);
+    }
+
+    .page-content {
+      position: relative;
+      width: 100%;
+      min-height: calc(var(--a4-height) - (var(--page-padding) * 2));
+      z-index: 2;
+    }
+
+    .guides {
+      position: absolute;
+      inset: var(--page-padding);
+      z-index: 1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .guide-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: var(--line);
+    }
+
+    .line {
+      min-height: 1em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
+    }
+
+    .line.blank {
+      opacity: 0;
+    }
+
+    .page-number {
+      position: absolute;
+      right: var(--page-padding);
+      bottom: 28px;
+      color: rgba(75, 68, 58, 0.5);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      z-index: 3;
+    }
+
+    .measurer {
+      position: absolute;
+      visibility: hidden;
+      pointer-events: none;
+      left: -99999px;
+      top: -99999px;
+      white-space: nowrap;
+    }
+
+    .token {
+      display: inline;
+    }
+
+    .core {
+      color: #1a1a1a;
+      font-weight: 700;
+    }
+
+    .body {
+      color: #333333;
+      font-weight: 400;
+    }
+
+    .support {
+      color: #6f6f6f;
+      font-weight: 400;
+    }
+
+    .meta {
+      color: #a3a3a3;
+      font-weight: 300;
+    }
+
+    .complex {
+      color: #181818;
+      font-weight: 700;
+    }
+
+    .sentence-start {
+      font-weight: 700;
+    }
+
+    .wordfix {
+      font-weight: 700;
+      color: #181818;
+    }
+
+    .underline {
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 0.16em;
+    }
+
+    @media (max-width: 1120px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .guide-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      body {
+        background: white;
+      }
+
+      .shell {
+        width: auto;
+        margin: 0;
+      }
+
+      .hero,
+      details.guide,
+      .layout {
+        display: none !important;
+      }
+
+      .preview-wrap {
+        box-shadow: none;
+        border: 0;
+        background: transparent;
+        padding: 0;
+        margin: 0;
+      }
+
+      .preview-title {
+        display: none;
+      }
+
+      .pages {
+        gap: 0;
+      }
+
+      .page {
+        width: var(--a4-width);
+        min-height: var(--a4-height);
+        box-shadow: none;
+        border: 0;
+        border-radius: 0;
+        page-break-after: always;
+      }
+
+      .page:last-child {
+        page-break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <h1>詞流引導排版器</h1>
+      <div class="sub">WordFlow Guided Typesetter</div>
+    </header>
+
+    <details class="guide" open>
+      <summary>DESCRIPTION｜工具原理、使用方式與適用對象</summary>
+      <div class="guide-body">
+        <div class="guide-grid">
+          <section class="guide-block">
+            <h3><span class="fix-strong">設計原理</span></h3>
+            <p>本工具以<span class="fix-strong">固定點</span>、<span class="fix-strong">跳視節奏</span>與<span class="fix-strong">透明度層級</span>為核心，透過詞語重點、行距控制與視覺對比，協助讀者將注意力集中於語義理解，而非耗費於邊界辨識。中文文本缺乏天然的詞界標記，因此本工具會盡量以詞語與語句為單位安排節奏，使閱讀動線更穩定。</p>
+          </section>
+          <section class="guide-block">
+            <h3><span class="fix-strong">使用方式</span></h3>
+            <ul>
+              <li>於左側輸入原文，系統會即時在下方生成 <span class="fix-soft">A4 預覽頁面</span>。</li>
+              <li>右側可調整字型、字級、對齊、行距、每行字數與引導線設定。</li>
+              <li>若勾選<span class="fix-soft">保留原本文字排版</span>，系統會優先遵從你輸入時的換行與段落結構。</li>
+              <li>完成後可按下<span class="fix-soft">輸出 PDF</span>，並於瀏覽器列印介面選擇「儲存為 PDF」。</li>
+            </ul>
+          </section>
+          <section class="guide-block">
+            <h3><span class="fix-strong">適用對象</span></h3>
+            <p>適合需要長時間閱讀、編輯、審稿、教學或整理重點的人士，包括<span class="fix-soft">學生</span>、<span class="fix-soft">研究者</span>、<span class="fix-soft">講者</span>、<span class="fix-soft">內容編輯</span>與希望降低視覺負荷的讀者。對於需要放慢節奏、建立穩定注視點的使用者，亦特別有幫助。</p>
+          </section>
+          <section class="guide-block">
+            <h3><span class="fix-strong">閱讀建議</span></h3>
+            <p>初學者建議採用較寬行距與較少每行字數；熟練讀者則可逐步提高密度。引導線適合用於長文、稿件校對與專注閱讀情境；若需更自由的版面，可將其關閉。當文字包含中英夾雜或專有名詞時，請以<span class="fix-soft">語義完整</span>為優先，而非僅以字數切行。</p>
+          </section>
+        </div>
+      </div>
+    </details>
+
+    <section class="layout">
+      <div class="panel">
+        <div class="panel-head">文字輸入</div>
+        <div class="panel-body">
+          <textarea id="source" spellcheck="false">固定點引導眼睛落在最佳辨識位置，跳視節奏優化閱讀動線，透明度層級降低次要資訊的認知負擔。這個網頁版本會依照每行字數、詞語完整性與 A4 頁面結構，自動生成可閱讀、可列印的排版頁面。
+
+你可以直接貼上文章、講稿、教案、研究筆記或新聞稿。若原文已有明確的段落與換行，勾選「保留原本文字排版」即可遵從原始格式；若想重新整體編排，則可取消勾選，交由系統按閱讀節奏重新分行與分頁。
+
+When English text appears, the typesetter also keeps words intact and adds a light bionic emphasis to the opening part of each word, so the reading flow remains consistent across bilingual content.</textarea>
+          <div class="chips">
+            <span class="chip">雙字詞首字加重</span>
+            <span class="chip">三字詞中段強化</span>
+            <span class="chip">四字以上雙固定點</span>
+            <span class="chip">A4 分頁預覽</span>
+            <span class="chip">引導線與 PDF 同步</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div class="panel-head">排版控制</div>
+        <div class="panel-body">
+          <div class="control-list">
+            <div class="field">
+              <label for="fontFamily">字型</label>
+              <select id="fontFamily">
+                <option value='"Iowan Old Style","Songti TC","Noto Serif TC",serif'>古典明體</option>
+                <option value='"Songti TC","STSong","Noto Serif TC",serif'>宋體／明體</option>
+                <option value='"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'>黑體／苹方</option>
+                <option value='"Microsoft JhengHei","Noto Sans TC",sans-serif'>微軟正黑體</option>
+                <option value='"Kaiti TC","BiauKai",serif'>楷體風格</option>
+                <option value='"Georgia","Times New Roman","Songti TC",serif'>English Serif Mix</option>
+                <option value='"Palatino Linotype","Book Antiqua","Songti TC",serif'>Palatino Mix</option>
+                <option value='"Helvetica Neue","Arial","PingFang TC",sans-serif'>Neutral Sans</option>
+                <option value='"Avenir Next","PingFang TC",sans-serif'>Avenir Mix</option>
+                <option value='"Merriweather","Georgia","Songti TC",serif'>Merriweather Mix</option>
+              </select>
+            </div>
+
+            <div class="font-compare" id="fontCompare">
+              <span class="small">字型對比（Regular / 仿生重點）</span>
+              <div>閱讀效率 <strong>閱讀效率</strong> / Reading Flow <strong>Reading Flow</strong></div>
+              <div>詞流引導 <strong>詞流引導</strong> / Guided Typesetting <strong>Guided Typesetting</strong></div>
+            </div>
+
+            <div class="field">
+              <label for="align">文字對齊</label>
+              <select id="align">
+                <option value="left">靠左</option>
+                <option value="center">置中</option>
+                <option value="right">靠右</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="language">語言模式</label>
+              <select id="language">
+                <option value="auto">自動偵測</option>
+                <option value="zh-Hant">繁體中文</option>
+                <option value="zh-Hans">簡體中文</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="profile">讀者類型</label>
+              <select id="profile">
+                <option value="beginner">初學者｜15-25 字</option>
+                <option value="general" selected>一般讀者｜25-35 字</option>
+                <option value="advanced">熟練讀者｜35-45 字</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="fontSize">字體大小</label>
+              <div class="range-row">
+                <input id="fontSize" type="range" min="14" max="28" step="1" value="18">
+                <div class="range-value" id="fontSizeValue">18px</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="lineHeight">行距倍率</label>
+              <div class="range-row">
+                <input id="lineHeight" type="range" min="1.4" max="2.4" step="0.05" value="1.8">
+                <div class="range-value" id="lineHeightValue">1.8x</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="charsPerLine">每行字數</label>
+              <div class="range-row">
+                <input id="charsPerLine" type="range" min="15" max="80" step="1" value="30">
+                <div class="range-value" id="charsPerLineValue">30字</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="wordSpacing">詞間微間距</label>
+              <div class="range-row">
+                <input id="wordSpacing" type="range" min="0" max="0.18" step="0.01" value="0.10">
+                <div class="range-value" id="wordSpacingValue">0.10em</div>
+              </div>
+            </div>
+
+            <label class="toggle"><input id="preserveFormatting" type="checkbox" checked>保留原本文字排版</label>
+            <label class="toggle"><input id="bionic" type="checkbox" checked>啟用仿生重點</label>
+            <label class="toggle"><input id="autoOpacity" type="checkbox" checked>透明度自動分級</label>
+            <label class="toggle"><input id="guidesEnabled" type="checkbox" checked>顯示引導線</label>
+
+            <div class="field">
+              <label for="guideEvery">引導線間距（每幾行）</label>
+              <div class="range-row">
+                <input id="guideEvery" type="range" min="1" max="8" step="1" value="6">
+                <div class="range-value" id="guideEveryValue">6行</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="guideCount">每組引導線條數</label>
+              <div class="range-row">
+                <input id="guideCount" type="range" min="1" max="4" step="1" value="1">
+                <div class="range-value" id="guideCountValue">1條</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="guideOpacity">引導線深淺</label>
+              <div class="range-row">
+                <input id="guideOpacity" type="range" min="0.03" max="0.18" step="0.01" value="0.08">
+                <div class="range-value" id="guideOpacityValue">0.08</div>
+              </div>
+            </div>
+
+            <div class="actions">
+              <button class="button primary" id="printPdf">輸出 PDF</button>
+              <div class="hint">按下後會開啟瀏覽器列印流程；於系統列印視窗選擇「儲存為 PDF」，即可取得與預覽一致的 A4 成品。</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="preview-wrap">
+      <div class="preview-title">A4 即時預覽</div>
+      <div class="pages" id="pages"></div>
+    </section>
+  </div>
+
+  <div class="measurer" id="measurer"></div>
+
+  <script>
+    const PROFILE_PRESETS = {
+      beginner: { charsPerLine: 20, lineHeight: 2.0, wordSpacing: 0.15 },
+      general: { charsPerLine: 30, lineHeight: 1.8, wordSpacing: 0.10 },
+      advanced: { charsPerLine: 40, lineHeight: 1.5, wordSpacing: 0.05 }
+    };
+
+    const punctuationRE = /^[\s，。、「」『』（）()《》〈〉？！；：,.!?;:'"“”‘’、—\-…]+$/;
+    const strongMetaRE = /^\d+[.)、]?$|^[A-Za-z]+-\d+$|^\[[^\]]+\]$/;
+
+    const els = {
+      source: document.getElementById("source"),
+      pages: document.getElementById("pages"),
+      measurer: document.getElementById("measurer"),
+      fontFamily: document.getElementById("fontFamily"),
+      align: document.getElementById("align"),
+      language: document.getElementById("language"),
+      profile: document.getElementById("profile"),
+      fontSize: document.getElementById("fontSize"),
+      lineHeight: document.getElementById("lineHeight"),
+      charsPerLine: document.getElementById("charsPerLine"),
+      wordSpacing: document.getElementById("wordSpacing"),
+      preserveFormatting: document.getElementById("preserveFormatting"),
+      bionic: document.getElementById("bionic"),
+      autoOpacity: document.getElementById("autoOpacity"),
+      guidesEnabled: document.getElementById("guidesEnabled"),
+      guideEvery: document.getElementById("guideEvery"),
+      guideCount: document.getElementById("guideCount"),
+      guideOpacity: document.getElementById("guideOpacity"),
+      fontSizeValue: document.getElementById("fontSizeValue"),
+      lineHeightValue: document.getElementById("lineHeightValue"),
+      charsPerLineValue: document.getElementById("charsPerLineValue"),
+      wordSpacingValue: document.getElementById("wordSpacingValue"),
+      guideEveryValue: document.getElementById("guideEveryValue"),
+      guideCountValue: document.getElementById("guideCountValue"),
+      guideOpacityValue: document.getElementById("guideOpacityValue"),
+      fontCompare: document.getElementById("fontCompare"),
+      printPdf: document.getElementById("printPdf")
+    };
+
+    let renderTimer = null;
+
+    function normalizeText(input) {
+      return input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    }
+
+    function getSettings() {
+      return {
+        fontFamily: els.fontFamily.value,
+        align: els.align.value,
+        language: els.language.value,
+        fontSize: Number(els.fontSize.value),
+        lineHeight: Number(els.lineHeight.value),
+        charsPerLine: Number(els.charsPerLine.value),
+        wordSpacing: Number(els.wordSpacing.value),
+        preserveFormatting: els.preserveFormatting.checked,
+        bionic: els.bionic.checked,
+        autoOpacity: els.autoOpacity.checked,
+        guidesEnabled: els.guidesEnabled.checked,
+        guideEvery: Number(els.guideEvery.value),
+        guideCount: Number(els.guideCount.value),
+        guideOpacity: Number(els.guideOpacity.value)
+      };
+    }
+
+    function updateReadouts() {
+      els.fontSizeValue.textContent = `${els.fontSize.value}px`;
+      els.lineHeightValue.textContent = `${Number(els.lineHeight.value).toFixed(2)}x`;
+      els.charsPerLineValue.textContent = `${els.charsPerLine.value}字`;
+      els.wordSpacingValue.textContent = `${Number(els.wordSpacing.value).toFixed(2)}em`;
+      els.guideEveryValue.textContent = `${els.guideEvery.value}行`;
+      els.guideCountValue.textContent = `${els.guideCount.value}條`;
+      els.guideOpacityValue.textContent = Number(els.guideOpacity.value).toFixed(2);
+      els.fontCompare.style.fontFamily = els.fontFamily.value;
+    }
+
+    function applyProfile(profile) {
+      const preset = PROFILE_PRESETS[profile];
+      if (!preset) return;
+      els.charsPerLine.value = preset.charsPerLine;
+      els.lineHeight.value = preset.lineHeight;
+      els.wordSpacing.value = preset.wordSpacing;
+      updateReadouts();
+    }
+
+    function detectLanguage(text) {
+      const sample = text.slice(0, 600);
+      const cjk = (sample.match(/[\u3400-\u9fff]/g) || []).length;
+      const latin = (sample.match(/[A-Za-z]/g) || []).length;
+      if (cjk > latin) return "zh-Hant";
+      if (latin > 0) return "en";
+      return "zh-Hant";
+    }
+
+    function getSegmenterLang(settings, text) {
+      if (settings.language !== "auto") return settings.language;
+      return detectLanguage(text);
+    }
+
+    function segmentText(text, language) {
+      if (typeof Intl !== "undefined" && Intl.Segmenter) {
+        const locale = language === "en" ? "en" : (language === "zh-Hans" ? "zh-Hans" : "zh-Hant");
+        const wordSeg = new Intl.Segmenter(locale, { granularity: "word" });
+        return Array.from(wordSeg.segment(text)).map((item) => item.segment).filter(Boolean);
+      }
+      return text.split(/(\s+)/).filter(Boolean);
+    }
+
+    function countUnits(str) {
+      return Array.from(str.replace(/\s+/g, "")).length;
+    }
+
+    function strokeComplexity(char) {
+      const code = char.codePointAt(0) || 0;
+      if (code > 0x9fa5) return 20;
+      if (code >= 0x8a00 && code <= 0x9fff) return 16;
+      return 8;
+    }
+
+    function classifyOpacity(token, index, sentenceStart, settings) {
+      if (!settings.autoOpacity) return "body";
+      if (sentenceStart) return "core sentence-start";
+      if (punctuationRE.test(token)) return "meta";
+      if (/^[「『（(].+[」』）)]$/.test(token)) return "support";
+      if (strongMetaRE.test(token)) return "support";
+      const length = countUnits(token);
+      if (length >= 5) return "core";
+      if (length >= 3) return "body";
+      return index % 6 === 0 ? "support" : "body";
+    }
+
+    function bionicizeChinese(token) {
+      const chars = Array.from(token);
+      if (chars.length === 1) {
+        return `<span class="wordfix">${escapeHtml(token)}</span>`;
+      }
+      if (chars.length === 2) {
+        return `<span class="wordfix">${escapeHtml(chars[0])}</span>${escapeHtml(chars[1])}`;
+      }
+      if (chars.length === 3) {
+        return `${escapeHtml(chars[0])}<span class="wordfix underline">${escapeHtml(chars[1])}</span>${escapeHtml(chars[2])}`;
+      }
+      const mid = Math.floor(chars.length / 2);
+      return chars.map((char, idx) => {
+        if (idx === 0 || idx === mid) return `<span class="wordfix">${escapeHtml(char)}</span>`;
+        return escapeHtml(char);
+      }).join("");
+    }
+
+    function bionicizeEnglish(token) {
+      const letters = Array.from(token);
+      const pivot = Math.max(1, Math.ceil(letters.length * 0.42));
+      return `<span class="wordfix">${escapeHtml(letters.slice(0, pivot).join(""))}</span>${escapeHtml(letters.slice(pivot).join(""))}`;
+    }
+
+    function renderToken(token, language, index, sentenceStart, settings) {
+      if (/^\s+$/.test(token)) {
+        return token.replace(/ /g, "&nbsp;");
+      }
+
+      const opacityClass = classifyOpacity(token, index, sentenceStart, settings);
+      const complexity = Array.from(token).some((char) => strokeComplexity(char) >= 16);
+      const classes = ["token", opacityClass];
+      if (complexity) classes.push("complex");
+
+      let content = escapeHtml(token);
+      if (settings.bionic && !punctuationRE.test(token)) {
+        if (language === "en" && /[A-Za-z]/.test(token)) {
+          content = bionicizeEnglish(token);
+        } else if (/[\u3400-\u9fff]/.test(token)) {
+          content = bionicizeChinese(token);
+        }
+      }
+
+      return `<span class="${classes.join(" ")}">${content}</span>`;
+    }
+
+    function splitSource(text, settings) {
+      const normalized = normalizeText(text);
+      if (settings.preserveFormatting) {
+        return normalized.split("\n").map((line) => ({ type: line.trim() ? "line" : "blank", text: line }));
+      }
+      return normalized
+        .split(/\n\s*\n/g)
+        .map((para) => para.trim())
+        .filter(Boolean)
+        .flatMap((para, idx, arr) => idx < arr.length - 1 ? [{ type: "paragraph", text: para }, { type: "blank", text: "" }] : [{ type: "paragraph", text: para }]);
+    }
+
+    function measureWidth(html, settings) {
+      els.measurer.style.fontFamily = settings.fontFamily;
+      els.measurer.style.fontSize = `${settings.fontSize}px`;
+      els.measurer.style.lineHeight = settings.lineHeight;
+      els.measurer.style.letterSpacing = "0";
+      els.measurer.style.wordSpacing = `${settings.wordSpacing}em`;
+      els.measurer.innerHTML = html;
+      return els.measurer.getBoundingClientRect().width;
+    }
+
+    function buildLinesForEntry(entry, settings, contentWidth) {
+      if (entry.type === "blank") {
+        return [{ html: "&nbsp;", blank: true }];
+      }
+
+      const language = getSegmenterLang(settings, entry.text);
+      const tokens = segmentText(entry.text, language);
+      const lines = [];
+      let currentTokens = [];
+      let currentCount = 0;
+      let sentenceStart = true;
+
+      function flush() {
+        if (!currentTokens.length) return;
+        const html = currentTokens.map((item) => renderToken(item.token, language, item.index, item.sentenceStart, settings)).join("");
+        lines.push({ html, blank: false });
+        currentTokens = [];
+        currentCount = 0;
+      }
+
+      tokens.forEach((token, index) => {
+        const unit = countUnits(token);
+        const isSpace = /^\s+$/.test(token);
+        const nextItem = { token, index, sentenceStart };
+
+        if (!isSpace && /[。！？!?]/.test(token)) {
+          sentenceStart = true;
+        } else if (!isSpace && !punctuationRE.test(token)) {
+          sentenceStart = false;
+        }
+
+        const nextCount = currentCount + unit;
+        const candidate = currentTokens.concat(nextItem);
+        const candidateHtml = candidate.map((item) => renderToken(item.token, language, item.index, item.sentenceStart, settings)).join("");
+        const tooWide = measureWidth(candidateHtml, settings) > contentWidth;
+        const tooDense = !isSpace && currentTokens.length > 0 && nextCount > settings.charsPerLine;
+
+        if (currentTokens.length && (tooWide || tooDense) && !punctuationRE.test(token)) {
+          flush();
+        }
+
+        currentTokens.push(nextItem);
+        currentCount += unit;
+      });
+
+      flush();
+      return lines.length ? lines : [{ html: "&nbsp;", blank: true }];
+    }
+
+    function paginate(lines, settings) {
+      const linePx = Math.round(settings.fontSize * settings.lineHeight);
+      const contentHeight = 1123 - (76 * 2) - 18;
+      const linesPerPage = Math.max(1, Math.floor(contentHeight / linePx));
+      const pages = [];
+      let index = 0;
+      while (index < lines.length) {
+        pages.push(lines.slice(index, index + linesPerPage));
+        index += linesPerPage;
+      }
+      if (!pages.length) pages.push([{ html: "&nbsp;", blank: true }]);
+      return { pages, linePx, linesPerPage };
+    }
+
+    function renderGuides(pageEl, settings, linePx, linesPerPage) {
+      const guideHost = pageEl.querySelector(".guides");
+      guideHost.innerHTML = "";
+      if (!settings.guidesEnabled) return;
+
+      const color = `rgba(56, 86, 150, ${settings.guideOpacity})`;
+      guideHost.style.setProperty("--line", color);
+
+      for (let line = settings.guideEvery; line <= linesPerPage; line += settings.guideEvery) {
+        for (let offset = 0; offset < settings.guideCount; offset += 1) {
+          const currentLine = line + offset;
+          if (currentLine > linesPerPage) break;
+          const guide = document.createElement("div");
+          guide.className = "guide-line";
+          guide.style.top = `${(currentLine * linePx) - 2}px`;
+          guide.style.background = color;
+          guideHost.appendChild(guide);
+        }
+      }
+    }
+
+    function renderPages() {
+      const settings = getSettings();
+      const source = normalizeText(els.source.value);
+      const entries = splitSource(source, settings);
+      const pageScale = Math.min(1, (window.innerWidth - 90) / 794);
+      const contentWidth = (794 - (76 * 2)) * pageScale;
+
+      const allLines = entries.flatMap((entry) => buildLinesForEntry(entry, settings, contentWidth));
+      const { pages, linePx, linesPerPage } = paginate(allLines, settings);
+
+      els.pages.innerHTML = "";
+      pages.forEach((pageLines, pageIndex) => {
+        const page = document.createElement("article");
+        page.className = "page";
+        const inner = document.createElement("div");
+        inner.className = "page-inner";
+
+        const guides = document.createElement("div");
+        guides.className = "guides";
+
+        const content = document.createElement("div");
+        content.className = "page-content";
+        content.style.fontFamily = settings.fontFamily;
+        content.style.fontSize = `${settings.fontSize}px`;
+        content.style.lineHeight = `${linePx}px`;
+        content.style.textAlign = settings.align;
+        content.style.wordSpacing = `${settings.wordSpacing}em`;
+
+        pageLines.forEach((line) => {
+          const lineEl = document.createElement("div");
+          lineEl.className = `line${line.blank ? " blank" : ""}`;
+          lineEl.style.height = `${linePx}px`;
+          lineEl.style.lineHeight = `${linePx}px`;
+          lineEl.innerHTML = line.html;
+          content.appendChild(lineEl);
+        });
+
+        const pageNumber = document.createElement("div");
+        pageNumber.className = "page-number";
+        pageNumber.textContent = `PAGE ${pageIndex + 1}`;
+
+        inner.appendChild(guides);
+        inner.appendChild(content);
+        inner.appendChild(pageNumber);
+        page.appendChild(inner);
+        els.pages.appendChild(page);
+        renderGuides(page, settings, linePx, linesPerPage);
+      });
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function scheduleRender(delay = 80) {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(renderPages, delay);
+    }
+
+    [
+      els.source,
+      els.fontFamily,
+      els.align,
+      els.language,
+      els.fontSize,
+      els.lineHeight,
+      els.charsPerLine,
+      els.wordSpacing,
+      els.preserveFormatting,
+      els.bionic,
+      els.autoOpacity,
+      els.guidesEnabled,
+      els.guideEvery,
+      els.guideCount,
+      els.guideOpacity
+    ].forEach((el) => {
+      el.addEventListener("input", () => {
+        updateReadouts();
+        scheduleRender();
+      });
+      el.addEventListener("change", () => {
+        updateReadouts();
+        scheduleRender();
+      });
+    });
+
+    els.profile.addEventListener("change", () => {
+      applyProfile(els.profile.value);
+      scheduleRender();
+    });
+
+    els.printPdf.addEventListener("click", () => {
+      renderPages();
+      window.print();
+    });
+
+    window.addEventListener("resize", () => scheduleRender(40));
+
+    updateReadouts();
+    renderPages();
+  </script>
+</body>
+</html>
